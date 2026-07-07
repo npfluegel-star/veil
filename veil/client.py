@@ -24,13 +24,31 @@ from concrete.ml.deployment import FHEModelClient
 
 
 class VeilClient:
-    def __init__(self, url: str, key_dir: str = None, author_pubkey: str = None):
-        """If `author_pubkey` is given, the client fetches the server's signed attestation manifest
-        and verifies (a) the manifest is signed by that author and (b) the client.zip it received
-        matches the signed commitment — refusing to run otherwise. `self.manifest` is exposed so the
-        caller can also check the committed server.zip hash."""
+    def __init__(self, url: str, key_dir: str = None, author_pubkey: str = None,
+                 aws_root_der: bytes = None, expected_pcr0: bytes = None,
+                 expected_server_sha256: bytes = None):
+        """Verification options, weakest to strongest:
+          * `author_pubkey` — software attestation: the client.zip matches an author-signed commitment.
+          * `aws_root_der` (+ `expected_pcr0`) — TEE attestation: a Nitro enclave proves (via hardware
+            root of trust) it is running the committed code/model on your ciphertext. The strongest —
+            it proves the *execution*, closing the gap software attestation cannot.
+        Either raises before doing any inference if verification fails."""
         self.url = url.rstrip("/")
         self.manifest = None
+        self.attestation = None
+
+        if aws_root_der is not None:                         # TEE (hardware) attestation
+            import os as _os
+            from veil.tee.verify import verify
+            nonce = _os.urandom(16)
+            doc_b64 = requests.post(f"{self.url}/attestation",
+                                    json={"nonce": base64.b64encode(nonce).decode()},
+                                    timeout=30).json()["doc"]
+            self.attestation = verify(base64.b64decode(doc_b64), aws_root_der,
+                                      expected_pcr0=expected_pcr0, expected_nonce=nonce)
+            if expected_server_sha256 is not None and self.attestation.get("user_data") != expected_server_sha256:
+                raise ValueError("enclave is serving a different model than committed (user_data mismatch)")
+
         work = tempfile.mkdtemp(prefix="veil_client_")
         zip_path = os.path.join(work, "client.zip")
         client_bytes = None

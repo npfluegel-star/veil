@@ -13,6 +13,7 @@ someone can reproduce and deploy"* is a wasteland. Veil fills it:
 | **`veil package` / `veil serve`** | Bundle + serve a model as a normal private-inference API (Docker + a `pip` client SDK). The server holds no secret key — it only ever touches ciphertext. |
 | **`veil bench`** | An **honest, reproducible** benchmark of what private inference can *actually* do today — the reference the field lacks. |
 | **`veil attest`** | Sign a model-integrity manifest; clients verify they're talking to the *committed* model, not a swapped/backdoored one. Trust-minimized, honest about its limits ([details](docs/attestation.md)). |
+| **`veil tee-enclave` / `tee-host`** | **Verifiable *and* confidential** inference: run inside an **AWS Nitro enclave** that *proves* (hardware root of trust) it ran the committed code + model on your ciphertext. Privacy (FHE) + proven execution. Verifier + full stack built & tested; run it on Nitro hardware ([deploy](docs/tee-deploy.md)). |
 
 ## The honest frame
 

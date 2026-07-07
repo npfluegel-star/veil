@@ -1,0 +1,14 @@
+# The Veil ENCLAVE image — built into a Nitro .eif (its hash becomes the enclave measurement, PCR0).
+# The model bundle (server.zip) is BAKED IN, so the PCRs cover the exact code + model a client verifies.
+#
+#   veil package logistic_regression breast_cancer ./deploy   # bundle the model into ./deploy
+#   docker build -f Dockerfile.enclave -t veil-enclave .
+#   nitro-cli build-enclave --docker-uri veil-enclave --output-file veil.eif   # prints PCR0 -> publish it
+#   nitro-cli run-enclave --eif-path veil.eif --cpu-count 2 --memory 3000 --enclave-cid 16
+#   veil tee-host ./deploy --enclave-cid 16                    # on the parent instance
+FROM python:3.11-slim
+WORKDIR /app
+COPY . /app
+RUN pip install --no-cache-dir .
+COPY deploy /deploy
+CMD ["python", "-m", "veil.tee.enclave", "/deploy", "5005"]

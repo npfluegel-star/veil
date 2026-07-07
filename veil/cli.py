@@ -54,6 +54,16 @@ def main(argv=None):
     sv.add_argument("--host", default="0.0.0.0")
     sv.add_argument("--port", type=int, default=8000)
 
+    tn = sub.add_parser("tee-enclave", help="run the enclave server (inside a Nitro enclave)")
+    tn.add_argument("dir")
+    tn.add_argument("--port", type=int, default=5005)
+
+    th = sub.add_parser("tee-host", help="run the host relay for a TEE (enclave) deployment")
+    th.add_argument("dir")
+    th.add_argument("--http-port", type=int, default=8000)
+    th.add_argument("--enclave-cid", type=int, default=16)
+    th.add_argument("--enclave-port", type=int, default=5005)
+
     args = p.parse_args(argv)
 
     # NN models (torch) need single-threaded OpenMP to co-exist with Concrete's MLIR (avoids a
@@ -95,6 +105,16 @@ def main(argv=None):
         from veil.serve import serve
         print(f"serving {args.dir} on {args.host}:{args.port} (private inference; server sees only ciphertext)")
         serve(args.dir, host=args.host, port=args.port)
+
+    elif args.cmd == "tee-enclave":
+        from veil.tee.enclave import run_enclave
+        run_enclave(args.dir, port=args.port)
+
+    elif args.cmd == "tee-host":
+        from veil.tee.host import serve_host
+        print(f"TEE host relay on :{args.http_port} -> enclave cid {args.enclave_cid}:{args.enclave_port}")
+        serve_host(args.dir, http_port=args.http_port, enclave_port=args.enclave_port,
+                   enclave_cid=args.enclave_cid)
 
 
 if __name__ == "__main__":
