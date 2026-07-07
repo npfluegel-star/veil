@@ -1,0 +1,23 @@
+[project]
+name = "veil-fhe"
+version = "0.1.0"
+description = "Deployable private (FHE) inference: profile, serve, benchmark — on Concrete-ML."
+readme = "README.md"
+requires-python = ">=3.8,<3.13"
+dependencies = [
+    "concrete-ml",
+    "scikit-learn",
+    "fastapi",
+    "uvicorn",
+    "requests",
+]
+
+[project.scripts]
+veil = "veil.cli:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["veil"]
