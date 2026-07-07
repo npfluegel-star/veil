@@ -24,17 +24,23 @@ from concrete.ml.deployment import FHEModelClient
 
 
 class VeilClient:
-    def __init__(self, url: str, key_dir: str = None):
+    def __init__(self, url: str, key_dir: str = None, author_pubkey: str = None):
+        """If `author_pubkey` is given, the client fetches the server's signed attestation manifest
+        and verifies (a) the manifest is signed by that author and (b) the client.zip it received
+        matches the signed commitment — refusing to run otherwise. `self.manifest` is exposed so the
+        caller can also check the committed server.zip hash."""
         self.url = url.rstrip("/")
+        self.manifest = None
         work = tempfile.mkdtemp(prefix="veil_client_")
         zip_path = os.path.join(work, "client.zip")
-        # fetch the public client bundle (retry through server warmup) and validate it's a real zip
+        client_bytes = None
         for attempt in range(20):
             try:
                 resp = requests.get(f"{self.url}/client.zip", timeout=30)
                 if resp.ok and resp.content[:2] == b"PK":
+                    client_bytes = resp.content
                     with open(zip_path, "wb") as f:
-                        f.write(resp.content)
+                        f.write(client_bytes)
                     if zipfile.is_zipfile(zip_path):
                         break
             except requests.RequestException:
@@ -42,6 +48,11 @@ class VeilClient:
             time.sleep(0.5)
         else:
             raise RuntimeError(f"could not fetch a valid client.zip from {self.url}/client.zip")
+
+        if author_pubkey is not None:                    # verify model-integrity attestation
+            from veil.attest import verify
+            self.manifest = requests.get(f"{self.url}/manifest", timeout=30).json()
+            verify(self.manifest, client_bytes, expected_pubkey=author_pubkey)
         self._client = FHEModelClient(path_dir=work, key_dir=key_dir or os.path.join(work, "keys"))
         self._client.generate_private_and_evaluation_keys()
         self._eval_keys = base64.b64encode(self._client.get_serialized_evaluation_keys()).decode()

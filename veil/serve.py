@@ -49,6 +49,14 @@ def build_app(deployment_dir: str):
             raise HTTPException(404, "client.zip not found")
         return FileResponse(path, media_type="application/zip", filename="client.zip")
 
+    @app.get("/manifest")
+    def manifest():
+        import json as _json
+        path = os.path.join(deployment_dir, "manifest.json")
+        if not os.path.exists(path):
+            raise HTTPException(404, "no attestation manifest for this model")
+        return _json.loads(open(path).read())
+
     @app.post("/run")
     def run(eval_keys: str = Body(..., embed=True), payload: str = Body(..., embed=True)):
         # both fields are base64; everything here is ciphertext + public keys — the server

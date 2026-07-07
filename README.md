@@ -12,6 +12,7 @@ someone can reproduce and deploy"* is a wasteland. Veil fills it:
 | **`veil profile`** | Point at a model → will it compile to FHE, at what accuracy / latency / key-size cost, and what to fix. An FHE-readiness linter. |
 | **`veil package` / `veil serve`** | Bundle + serve a model as a normal private-inference API (Docker + a `pip` client SDK). The server holds no secret key — it only ever touches ciphertext. |
 | **`veil bench`** | An **honest, reproducible** benchmark of what private inference can *actually* do today — the reference the field lacks. |
+| **`veil attest`** | Sign a model-integrity manifest; clients verify they're talking to the *committed* model, not a swapped/backdoored one. Trust-minimized, honest about its limits ([details](docs/attestation.md)). |
 
 ## The honest frame
 

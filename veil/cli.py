@@ -44,6 +44,11 @@ def main(argv=None):
     pk.add_argument("dataset", choices=list(DATASETS))
     pk.add_argument("out", help="output deployment directory")
 
+    at = sub.add_parser("attest", help="sign a model-integrity manifest for a packaged bundle")
+    at.add_argument("dir", help="deployment directory (from `veil package`)")
+    at.add_argument("--author", default="anonymous")
+    at.add_argument("--model", default="model")
+
     sv = sub.add_parser("serve", help="serve a packaged bundle as a private-inference API")
     sv.add_argument("dir", help="deployment directory (from `veil package`)")
     sv.add_argument("--host", default="0.0.0.0")
@@ -68,6 +73,17 @@ def main(argv=None):
         out = package(model, Xtr, args.out)
         print(f"packaged {args.model}/{args.dataset} -> {out} (client.zip, server.zip)")
         print(f"serve it with:  veil serve {out}")
+
+    elif args.cmd == "attest":
+        import os
+        from veil.attest import gen_author_key, make_manifest
+        sk, pk_hex = gen_author_key()
+        m = make_manifest(args.dir, args.model, args.author, sk)
+        with open(os.path.join(args.dir, "author_key.hex"), "w") as f:
+            f.write(sk.private_bytes_raw().hex())        # author keeps this; do NOT ship it
+        print(f"signed manifest -> {os.path.join(args.dir, 'manifest.json')}")
+        print(f"author pubkey (give this to clients): {pk_hex}")
+        print(f"  client_sha256: {m['client_sha256'][:16]}...  server_sha256: {m['server_sha256'][:16]}...")
 
     elif args.cmd == "serve":
         from veil.serve import serve

@@ -10,6 +10,7 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "requests",
+    "cryptography",
 ]
 
 [project.scripts]
