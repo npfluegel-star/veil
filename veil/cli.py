@@ -56,6 +56,12 @@ def main(argv=None):
 
     args = p.parse_args(argv)
 
+    # NN models (torch) need single-threaded OpenMP to co-exist with Concrete's MLIR (avoids a
+    # segfault). Set before the heavy imports below actually load torch/concrete.
+    if getattr(args, "model", None) == "mlp":
+        import os
+        os.environ["OMP_NUM_THREADS"] = "1"
+
     if args.cmd == "bench":
         import runpy
         runpy.run_module("veil.bench", run_name="__main__")

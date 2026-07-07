@@ -64,9 +64,12 @@ def _xgboost():
 
 def _mlp():
     from concrete.ml.sklearn import NeuralNetClassifier
+    # w=a=3 keeps the circuit bit-width at 8 (vs 10 for 4-bit) -> a much lighter, reliably
+    # deployable 10-class net; ~same accuracy. 4-bit compiles but the heavier circuit can
+    # exhaust memory during FHE execution (the "crash" the first benchmark caught).
     return NeuralNetClassifier(
-        module__n_layers=2, module__n_w_bits=4, module__n_a_bits=4,
-        module__n_hidden_neurons_multiplier=1, max_epochs=40, lr=0.02, verbose=0,
+        module__n_layers=2, module__n_w_bits=3, module__n_a_bits=3,
+        module__n_hidden_neurons_multiplier=1, max_epochs=50, lr=0.02, verbose=0,
     )
 
 
@@ -84,7 +87,8 @@ MATRIX = [
     ("decision_tree", "breast_cancer"),
     ("random_forest", "breast_cancer"),
     ("xgboost", "breast_cancer"),
-    ("mlp", "digits"),
+    ("mlp", "breast_cancer"),        # a quantized NN that reliably deploys (binary)
+    ("mlp", "digits"),               # 10-class NN: at the memory edge — may SIGSEGV (recorded honestly)
 ]
 
 
@@ -190,9 +194,14 @@ def _isolated(model, dataset, n_fhe, timeout=600):
     import subprocess
     import sys
     fail = asdict(Result(model=model, dataset=dataset, n_samples_fhe=n_fhe))
+    # torch (skorch NN) and Concrete's MLIR each load OpenMP; the duplicate runtime segfaults in the
+    # OpenMP barrier for NN models. KMP_DUPLICATE_LIB_OK + single-threading the NN case avoids it.
+    env = dict(os.environ, KMP_DUPLICATE_LIB_OK="TRUE")
+    if model == "mlp":
+        env["OMP_NUM_THREADS"] = "1"
     try:
         p = subprocess.run([sys.executable, "-m", "veil._runcase", model, dataset, str(n_fhe)],
-                           capture_output=True, text=True, timeout=timeout)
+                           capture_output=True, text=True, timeout=timeout, env=env)
         line = [l for l in p.stdout.splitlines() if l.startswith("VEIL_RESULT ")]
         if p.returncode == 0 and line:
             return json.loads(line[-1][len("VEIL_RESULT "):])
@@ -208,7 +217,7 @@ if __name__ == "__main__":
     out = Path(__file__).resolve().parents[1] / "results"
     out.mkdir(exist_ok=True)
     results_path = out / "results.json"
-    n_fhe_for = {"mlp": 2, "random_forest": 3, "xgboost": 3}   # heavier models = fewer encrypted samples
+    n_fhe_for = {"mlp": 3, "random_forest": 3, "xgboost": 3}   # heavier models = fewer encrypted samples
     results = []
     for mo, ds in MATRIX:
         print(f"running {mo} / {ds} ...", flush=True)
