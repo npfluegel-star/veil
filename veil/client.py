@@ -14,6 +14,8 @@ from __future__ import annotations
 import base64
 import os
 import tempfile
+import time
+import zipfile
 
 import numpy as np
 import requests
@@ -25,10 +27,21 @@ class VeilClient:
     def __init__(self, url: str, key_dir: str = None):
         self.url = url.rstrip("/")
         work = tempfile.mkdtemp(prefix="veil_client_")
-        # fetch the public client bundle and build the local FHE client
-        zip_bytes = requests.get(f"{self.url}/client.zip", timeout=30).content
-        with open(os.path.join(work, "client.zip"), "wb") as f:
-            f.write(zip_bytes)
+        zip_path = os.path.join(work, "client.zip")
+        # fetch the public client bundle (retry through server warmup) and validate it's a real zip
+        for attempt in range(20):
+            try:
+                resp = requests.get(f"{self.url}/client.zip", timeout=30)
+                if resp.ok and resp.content[:2] == b"PK":
+                    with open(zip_path, "wb") as f:
+                        f.write(resp.content)
+                    if zipfile.is_zipfile(zip_path):
+                        break
+            except requests.RequestException:
+                pass
+            time.sleep(0.5)
+        else:
+            raise RuntimeError(f"could not fetch a valid client.zip from {self.url}/client.zip")
         self._client = FHEModelClient(path_dir=work, key_dir=key_dir or os.path.join(work, "keys"))
         self._client.generate_private_and_evaluation_keys()
         self._eval_keys = base64.b64encode(self._client.get_serialized_evaluation_keys()).decode()

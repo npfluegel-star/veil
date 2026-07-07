@@ -31,17 +31,12 @@ def package(model, X_calib, out_dir: str) -> str:
 
 
 def build_app(deployment_dir: str):
-    from fastapi import FastAPI, HTTPException
+    from fastapi import Body, FastAPI, HTTPException
     from fastapi.responses import FileResponse
-    from pydantic import BaseModel
 
     server = FHEModelServer(path_dir=deployment_dir)
     server.load()
     app = FastAPI(title="Veil private inference", version="0.1.0")
-
-    class RunRequest(BaseModel):
-        eval_keys: str      # base64 serialized evaluation keys (public)
-        payload: str        # base64 serialized encrypted input
 
     @app.get("/health")
     def health():
@@ -55,11 +50,12 @@ def build_app(deployment_dir: str):
         return FileResponse(path, media_type="application/zip", filename="client.zip")
 
     @app.post("/run")
-    def run(req: RunRequest):
-        # everything here is ciphertext + public keys; the server cannot decrypt it
+    def run(eval_keys: str = Body(..., embed=True), payload: str = Body(..., embed=True)):
+        # both fields are base64; everything here is ciphertext + public keys — the server
+        # holds no secret key, so it cannot decrypt the input or the output.
         result = server.run(
-            base64.b64decode(req.payload),
-            serialized_evaluation_keys=base64.b64decode(req.eval_keys),
+            base64.b64decode(payload),
+            serialized_evaluation_keys=base64.b64decode(eval_keys),
         )
         return {"result": base64.b64encode(result).decode()}
 
